@@ -5,6 +5,11 @@ FROM dunglas/frankenphp:1-php8.2 AS base
 
 WORKDIR /app
 
+# Correctifs de sécurité des paquets Debian de l'image de base (signalés par Trivy).
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/*
+
 # Extension nécessaire pour parler à MySQL (OPcache est déjà incluse).
 RUN install-php-extensions pdo_mysql
 
