@@ -20,6 +20,11 @@ class GameController extends AbstractController
     #[Route('/', name: 'game_index', methods: ['GET'])]
     public function index(GameRepository $gameRepository, #[MapQueryParameter] ?int $players = null): Response
     {
+        // TD 2 : panne volontaire, seulement en prod, pour vérifier que le test de fumée la détecte.
+        if ('prod' === $this->getParameter('kernel.environment')) {
+            throw new \RuntimeException('Panne volontaire de la page d\'accueil (test de fumée).');
+        }
+
         $games = $gameRepository->findAllOrderedByName();
 
         // Le catalogue est petit : on filtre en PHP pour réutiliser la règle métier de Game.
