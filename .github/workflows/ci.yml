@@ -153,6 +153,19 @@ jobs:
     permissions:
       contents: read
       packages: write
+    # La page d'accueil lit la base : même service MySQL que le job « Tests ».
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: root
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
     steps:
       - name: Récupérer le code
         uses: actions/checkout@v7
@@ -174,3 +187,29 @@ jobs:
           tags: ${{ env.IMAGE }}:${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      # Test de fumée : on démarre l'image construite (celle qui sera livrée) et on vérifie
+      # que la page d'accueil répond sans erreur.
+      - name: Test de fumée (la page d'accueil répond)
+        env:
+          # Valeurs de test, propres à la CI : ce ne sont pas des secrets de production.
+          APP_SECRET: secret-du-test-de-fumee
+          DATABASE_URL: mysql://root:root@127.0.0.1:3306/ludotheque?serverVersion=8.4.0&charset=utf8mb4
+        run: |
+          # --network host : le conteneur voit le MySQL du runner sur 127.0.0.1.
+          run_in_image() {
+            docker run --rm --network host -e APP_SECRET -e DATABASE_URL "$IMAGE:$GITHUB_SHA" "$@"
+          }
+          # La base et son schéma, avec les commandes Doctrine de l'image elle-même.
+          run_in_image php bin/console doctrine:database:create --if-not-exists --no-interaction
+          run_in_image php bin/console doctrine:migrations:migrate --no-interaction
+          # L'application en arrière-plan, sur le port 8080 (SERVER_NAME du Dockerfile).
+          docker run -d --name ludo --network host -e APP_SECRET -e DATABASE_URL "$IMAGE:$GITHUB_SHA"
+          # --retry-connrefused : attendre que le serveur démarre ; --fail : échouer sur 4xx/5xx.
+          curl --fail --silent --show-error --retry 10 --retry-delay 2 --retry-connrefused \
+            --output /dev/null --write-out "Page d'accueil : HTTP %{http_code}\n" \
+            http://127.0.0.1:8080/
+
+      - name: Journaux du conteneur (en cas d'échec)
+        if: failure()
+        run: docker logs ludo || true
