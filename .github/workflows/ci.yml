@@ -213,3 +213,26 @@ jobs:
       - name: Journaux du conteneur (en cas d'échec)
         if: failure()
         run: docker logs ludo || true
+
+      # Échoue sur une faille critique ou haute dans l'image, seulement si un correctif existe.
+      - name: Scanner l'image (Trivy)
+        uses: aquasecurity/trivy-action@0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '1'
+
+      # Publication : uniquement pour un push sur main, jamais pour une pull request
+      # (son code n'a pas encore été relu ni fusionné).
+      - name: Se connecter à GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io --username "${{ github.actor }}" --password-stdin
+
+      - name: Publier l'image (tags SHA et latest)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        # On publie l'image déjà construite et testée : ce qui a été testé est ce qui est livré.
+        run: |
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest"
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker push "$IMAGE:latest"
