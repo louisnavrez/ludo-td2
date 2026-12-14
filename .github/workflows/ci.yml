@@ -143,3 +143,34 @@ jobs:
         # Compare les versions de composer.lock à la base des failles connues (advisories).
         # Pas besoin d'installer les dépendances : composer.lock suffit.
         run: composer audit --locked
+
+  # Construit l'image de production, une seule fois, après le succès des trois autres jobs.
+  image:
+    name: Image Docker
+    needs: [qualite, tests, securite]
+    runs-on: ubuntu-latest
+    # Seul job qui publiera : seul à recevoir le droit d'écrire dans le registre.
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v7
+
+      - name: Calculer le nom de l'image (ghcr.io/<propriétaire>/<dépôt>, en minuscules)
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+
+      - name: Préparer Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Construire l'image de production
+        # load : l'image reste dans le Docker du runner pour être testée ; push : pas encore publiée.
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: prod
+          load: true
+          push: false
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
