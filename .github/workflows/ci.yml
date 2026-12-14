@@ -216,7 +216,8 @@ jobs:
 
       # Échoue sur une faille critique ou haute dans l'image, seulement si un correctif existe.
       - name: Scanner l'image (Trivy)
-        uses: aquasecurity/trivy-action@0.36.0
+        # Le tag s'écrit v0.36.0 (l'énoncé indique 0.36.0, qui n'existe pas).
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: ${{ env.IMAGE }}:${{ github.sha }}
           severity: CRITICAL,HIGH
